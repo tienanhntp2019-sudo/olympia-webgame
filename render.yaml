@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: olympia-online
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /ping
+    autoDeployTrigger: "off"

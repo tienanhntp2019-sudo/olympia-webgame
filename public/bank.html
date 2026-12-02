@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#151113">
+  <title>Ngân hàng đề · Olympia Online</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/bank-edit.js"></script>
+  <script src="/bank-contribute.js" defer></script>
+</head>
+<body>
+  <header class="header"><a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><b></b></span><span>Olympia<small>ONLINE</small></span></a></header>
+  <main id="app"><section class="lobby card intermission bank-pane">
+    <div><p class="eyebrow">QUẢN TRỊ MÁY CHỦ</p><h1>Ngân hàng đề</h1></div>
+    <p class="muted">Thêm câu hỏi cho các trận mới hoặc quản trị các bộ đề Excel và Drive.</p>
+    <section class="contribution" aria-labelledby="contribute-title">
+      <h2 id="contribute-title">Đóng góp câu hỏi</h2>
+      <form id="contribute-form">
+        <label>Vòng thi<select id="contribute-round">
+          <option value="KhoiDong">Khởi động</option>
+          <option value="VCNV">Vượt chướng ngại vật</option>
+          <option value="TangToc">Tăng tốc</option>
+          <option value="VeDich">Về đích</option>
+        </select></label>
+        <div id="contribute-fields"></div>
+        <label>Mật khẩu lưu đề<input name="password" type="password" required autocomplete="off"></label>
+        <button class="primary" type="submit">Lưu vào ngân hàng đề</button>
+        <p id="contribute-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <details class="bank-admin">
+      <summary>Quản trị ngân hàng</summary>
+    <form id="bank-form">
+      <label>Mã quản trị<input id="editor-key" type="password" required autocomplete="off" placeholder="Nhập mã quản trị máy chủ"></label>
+      <button class="secondary" id="load-template" type="button">Tải mẫu Excel</button>
+      <label>Tệp câu hỏi<input id="excel" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
+      <button class="primary" type="submit">Nhập bộ đề</button>
+    </form>
+    <section class="drive-controls" aria-label="Google Drive">
+      <h2>Google Drive / Sheets</h2>
+      <p class="muted">Chọn bộ đề trong thư mục Drive riêng tư. Đồng bộ sẽ kiểm tra đề và tải media Drive trước khi kích hoạt cho các trận mới.</p>
+      <button class="secondary" id="drive-list" type="button">Lấy danh sách từ Drive</button>
+      <label>Bộ đề<select id="drive-file" disabled><option value="">Chưa tải danh sách</option></select></label>
+      <button class="primary" id="drive-sync" type="button" disabled>Đồng bộ và kích hoạt bộ đề</button>
+      <button class="secondary" id="catalog-sync" type="button">Đồng bộ toàn bộ ngân hàng từng vòng</button><pre id="catalog-status" style="white-space:pre-wrap"></pre><p class="muted" id="active-bank">Chưa kiểm tra ngân hàng đang dùng.</p>
+    </section>
+    <p id="bank-status" role="status" aria-live="polite"></p>
+    </details>
+  </section></main>
+</body>
+</html>

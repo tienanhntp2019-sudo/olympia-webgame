@@ -1,0 +1,186 @@
+Olympia Online v1.8.0 — kết quả kiểm thử
+
+TAP version 13
+# Subtest: Gộp đề, loại câu trùng, bốc đúng số lượng và giữ nguyên cụm VCNV
+ok 1 - Gộp đề, loại câu trùng, bốc đúng số lượng và giữ nguyên cụm VCNV
+  ---
+  duration_ms: 102.849232
+  type: 'test'
+  ...
+# Subtest: Catalog cache, đề lỗi, chọn tay, random không lặp pack, snapshot và hydrate media theo trận
+ok 2 - Catalog cache, đề lỗi, chọn tay, random không lặp pack, snapshot và hydrate media theo trận
+  ---
+  duration_ms: 18.236663
+  type: 'test'
+  ...
+# Subtest: Mỗi thư mục chấp nhận file nhỏ đúng nhóm, không cần đủ đề hoàn chỉnh
+ok 3 - Mỗi thư mục chấp nhận file nhỏ đúng nhóm, không cần đủ đề hoàn chỉnh
+  ---
+  duration_ms: 5.947058
+  type: 'test'
+  ...
+# Subtest: Drive: read-only JWT, paginated list, Sheets export, XLSX and private media snapshot
+ok 4 - Drive: read-only JWT, paginated list, Sheets export, XLSX and private media snapshot
+  ---
+  duration_ms: 33.58544
+  type: 'test'
+  ...
+# Subtest: Drive: missing configuration and invalid ID are rejected
+ok 5 - Drive: missing configuration and invalid ID are rejected
+  ---
+  duration_ms: 0.262301
+  type: 'test'
+  ...
+# Subtest: seed bank, text reading, and numeric answer distinctions
+ok 6 - seed bank, text reading, and numeric answer distinctions
+  ---
+  duration_ms: 7.211083
+  type: 'test'
+  ...
+# Subtest: a complete match preserves round readiness, automatic scoring and host-only navigation
+ok 7 - a complete match preserves round readiness, automatic scoring and host-only navigation
+  ---
+  duration_ms: 17.81689
+  type: 'test'
+  ...
+# Subtest: expired input cannot score and drafts may be replaced only during the intended phase
+ok 8 - expired input cannot score and drafts may be replaced only during the intended phase
+  ---
+  duration_ms: 4.818741
+  type: 'test'
+  ...
+# Subtest: even four thirty-point packages have enough unique questions
+ok 9 - even four thirty-point packages have enough unique questions
+  ---
+  duration_ms: 1.988631
+  type: 'test'
+  ...
+# Subtest: the fifth tile has its own clue and the final keyword timer respects host navigation
+ok 10 - the fifth tile has its own clue and the final keyword timer respects host navigation
+  ---
+  duration_ms: 5.343955
+  type: 'test'
+  ...
+# Subtest: puzzle reveals all submitted answers before verdict; all wrong keeps tile locked
+ok 11 - puzzle reveals all submitted answers before verdict; all wrong keeps tile locked
+  ---
+  duration_ms: 11.188165
+  type: 'test'
+  ...
+# Subtest: fixed workbook keeps ordered questions, assorted media, and selectable Về đích packages
+ok 12 - fixed workbook keeps ordered questions, assorted media, and selectable Về đích packages
+  ---
+  duration_ms: 12.255647
+  type: 'test'
+  ...
+# Subtest: audio is exposed as audio and plays for its full duration before the answer phase
+ok 13 - audio is exposed as audio and plays for its full duration before the answer phase
+  ---
+  duration_ms: 7.494074
+  type: 'test'
+  ...
+# Subtest: all 20 room-size and round combinations can start
+ok 14 - all 20 room-size and round combinations can start
+  ---
+  duration_ms: 13.889816
+  type: 'test'
+  ...
+# Subtest: reading clamp and warmup correct submission during reading advances with 0 seconds
+ok 15 - reading clamp and warmup correct submission during reading advances with 0 seconds
+  ---
+  duration_ms: 1.539405
+  type: 'test'
+  ...
+# Subtest: shared warmup early bell assigns first player, rejects others, correct answer immediately scores
+ok 16 - shared warmup early bell assigns first player, rejects others, correct answer immediately scores
+  ---
+  duration_ms: 2.011706
+  type: 'test'
+  ...
+# Subtest: puzzle early answer waits; keyword buzzer works during reading
+ok 17 - puzzle early answer waits; keyword buzzer works during reading
+  ---
+  duration_ms: 2.130285
+  type: 'test'
+  ...
+# Subtest: finish media: early sends have zero elapsed; full answer clock after playback
+ok 18 - finish media: early sends have zero elapsed; full answer clock after playback
+  ---
+  duration_ms: 0.954944
+  type: 'test'
+  ...
+# Subtest: all eight packages accepted for a marker-free fixed workbook
+ok 19 - all eight packages accepted for a marker-free fixed workbook
+  ---
+  duration_ms: 13.977994
+  type: 'test'
+  ...
+# Subtest: warmup: personal wrong or right, only one submission, immediate grade during reading or answer phase
+ok 20 - warmup: personal wrong or right, only one submission, immediate grade during reading or answer phase
+  ---
+  duration_ms: 6.706814
+  type: 'test'
+  ...
+# Subtest: warmup shared: wrong answer grades immediately and locks both players
+ok 21 - warmup shared: wrong answer grades immediately and locks both players
+  ---
+  duration_ms: 1.857194
+  type: 'test'
+  ...
+# Subtest: VCNV single board: each correct horizontal and center tile gets board image and mask; other tiles stay hidden
+ok 22 - VCNV single board: each correct horizontal and center tile gets board image and mask; other tiles stay hidden
+  ---
+  duration_ms: 5.411524
+  type: 'test'
+  ...
+# Subtest: VCNV wrong answer locks board tile; correct on another row opens only that row
+ok 23 - VCNV wrong answer locks board tile; correct on another row opens only that row
+  ---
+  duration_ms: 0.582057
+  type: 'test'
+  ...
+# Subtest: VCNV legacy separate tile images still work
+ok 24 - VCNV legacy separate tile images still work
+  ---
+  duration_ms: 0.786032
+  type: 'test'
+  ...
+# Subtest: speed question 4: video and answer timer start together, actual duration, early 0, no grace at end
+ok 25 - speed question 4: video and answer timer start together, actual duration, early 0, no grace at end
+  ---
+  duration_ms: 0.938802
+  type: 'test'
+  ...
+# Subtest: speed: per-player video ended event locks that player; never creates post-video answer phase
+ok 26 - speed: per-player video ended event locks that player; never creates post-video answer phase
+  ---
+  duration_ms: 0.601756
+  type: 'test'
+  ...
+# Subtest: three practice options: selected media only, solo, video vs audio and finish clock after playback
+ok 27 - three practice options: selected media only, solo, video vs audio and finish clock after playback
+  ---
+  duration_ms: 1.475359
+  type: 'test'
+  ...
+# Subtest: media test workbook valid template; real MP4/MP3 assets match signature; four-player test packages available
+ok 28 - media test workbook valid template; real MP4/MP3 assets match signature; four-player test packages available
+  ---
+  duration_ms: 44.166192
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 363.084206
+
+PASS: 15 file VCNV Olympia 26 đã đối chiếu, 75/75 lượt mở ô đúng (server logic, mô phỏng ánh xạ media Drive).
+PASS: node --check public/app.js server/game.js server/index.js server/questions.js (kiểm tra từng file).
+PASS: ffmpeg tạo 6 MP4 và 6 MP3 mẫu, ffprobe xác nhận 6.000 s MP4 và 6.034286 s MP3, chữ ký file kiểm tra trong test/v18.test.js.
+LIMIT: npm ci không hoàn tất do cache thiếu và tải gói timeout; chưa chạy test Socket.IO hoặc đọc XLSX trực tiếp bằng read-excel-file. Kiểm tra Excel test bằng dữ liệu hàng và file XLSX xuất.
+LIMIT: Chromium bị ERR_BLOCKED_BY_ADMINISTRATOR ở trang kiểm thử; chưa xác nhận đồ họa và playback trên trình duyệt thật.

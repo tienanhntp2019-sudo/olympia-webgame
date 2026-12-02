@@ -1,0 +1,103 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { io } from 'socket.io-client';
+
+const port=19867;
+const uri='http://127.0.0.1:'+port;
+const event=(s,n)=>new Promise(resolve=>s.once(n,resolve));
+const send=(s,n,data={})=>s.timeout(2000).emitWithAck(n,data);
+
+test('four separate WebSocket clients can play, rejoin, and remain isolated from a second room',async t=>{
+  const bankData=await mkdtemp(join(tmpdir(),'olympia-test-'));
+  t.after(()=>rm(bankData,{recursive:true,force:true}));
+  const server=spawn(process.execPath,['server/index.js'],{env:{...process.env,PORT:String(port),OLYMPIA_EDITOR_KEY:'test-key-for-local-only',OLYMPIA_CONTRIBUTION_KEY:'nhapdelegit',OLYMPIA_BANK_DATA_DIR:bankData},stdio:['ignore','pipe','pipe']});
+  t.after(()=>server.kill());
+  const [line]=await once(server.stdout,'data');
+  assert.match(String(line),/đang nghe/);
+  const clients=[];
+  const connect=async()=>{
+    const client=io(uri,{autoConnect:false,reconnection:false,transports:['websocket']});
+    clients.push(client);
+    const on=event(client,'connect');
+    client.connect();
+    await on;
+    return client;
+  };
+  t.after(()=>clients.forEach(s=>s.close()));
+  const [a,b,c,d,e]=await Promise.all(Array.from({length:5},connect));
+  const host=await send(a,'create',{name:'Minh'});
+  assert.ok(host.ok);
+  assert.equal((await send(a,'start')).ok,false);
+  const joins=await Promise.all([b,c,d].map((s,i)=>send(s,'join',{code:host.code,name:['An','Bình','Chi'][i]})));
+  assert.ok(joins.every(r=>r.ok));
+  assert.equal((await send(e,'join',{code:host.code,name:'Dư'})).ok,false);
+  const other=await send(e,'create',{name:'Khác'});
+  assert.ok(other.ok);
+  assert.notEqual(host.code,other.code);
+  assert.equal((await send(b,'start')).ok,false);
+  const afterStart=event(b,'state');
+  assert.ok((await send(a,'start')).ok);
+  const s=await afterStart;
+  assert.equal(s.phase,'round-ready');
+  assert.equal(s.question,null);
+  assert.equal(s.players.length,4);
+  b.close();
+  const reconnect=await connect();
+  const b2=await send(reconnect,'join',{code:host.code,secret:joins[0].secret});
+  assert.equal(b2.state.me,joins[0].state.me);
+  assert.equal(b2.state.answerKey,s.answerKey);
+  const group=[a,reconnect,c,d];
+  const chat=event(reconnect,'chat-message');
+  const sent=await send(a,'chat',{text:'Chào phòng'});
+  assert.equal(sent.ok,true);
+  const message=await chat;
+  assert.equal(message.text,'Chào phòng');
+  assert.equal(message.sender,host.state.me);
+  assert.equal(message.id,1);
+  const switched=new Promise(resolve=>a.on('state',v=>{if(v.phase==='question-countdown')resolve(v)}));
+  for(const client of group)assert.ok((await send(client,'ready',{id:s.answerKey})).ok);
+  const q=await switched;
+  assert.equal(q.question,null);
+  assert.equal(q.canAnswer,false);
+  assert.equal((await send(e,'answer',{id:q.answerKey,text:'Sai phòng'})).ok,false);
+  assert.equal((await send(a,'answer',{id:q.answerKey,text:'Gửi khi đọc'})).ok,false);
+  assert.equal((await fetch(uri+'/api/bank-template')).status,403);
+  assert.equal((await fetch(uri+'/api/drive-banks')).status,403);
+  assert.equal((await fetch(uri+'/api/drive-sync',{method:'POST'})).status,403);
+  const headers={Authorization:'Bearer test-key-for-local-only'};
+  const driveBanks=await fetch(uri+'/api/drive-banks',{headers});
+  assert.equal(driveBanks.status,200);
+  assert.equal((await driveBanks.json()).configured,false);
+  const template=await fetch(uri+'/api/bank-template',{headers});
+  assert.equal(template.status,200);
+  const xlsx=await template.arrayBuffer();
+  assert.equal(new Uint8Array(xlsx)[0],80);
+  const imported=await fetch(uri+'/api/bank',{method:'POST',headers,body:xlsx});
+  assert.equal(imported.status,200);
+
+  const tone=await readFile(new URL('./fixtures/tone.mp3',import.meta.url));
+  const submission=(format='audio',attach=true)=>{
+    const body=new FormData();
+    body.append('entry',JSON.stringify({category:'TangToc',rows:[{format,answer:'6',seconds:1}]}));
+    if(attach)body.append('media-0',new Blob([tone],{type:'audio/mpeg'}),'voice.mp3');
+    return body;
+  };
+  const sendContribution=(password,body)=>fetch(uri+'/api/contributions',{
+    method:'POST',headers:{Authorization:'Bearer '+password},body
+  });
+  assert.equal((await sendContribution('sai',submission())).status,403);
+  assert.equal((await sendContribution('nhapdelegit',submission('audio',false))).status,400);
+  const saved=await sendContribution('nhapdelegit',submission());
+  assert.equal(saved.status,201);
+  const {id}=await saved.json();
+  assert.equal((await readdir(join(bankData,'DongGop')))[0],id);
+  const current=await (await fetch(uri+'/api/drive-banks',{headers})).json();
+  assert.equal(current.catalog.counts.audio,1);
+  assert.equal((await fetch(uri+'/api/bank-template',{headers:{Authorization:'Bearer nhapdelegit'}})).status,403);
+
+});
