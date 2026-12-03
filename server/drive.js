@@ -44,7 +44,7 @@ export function driveClient({env=process.env,request=fetch,clock=Date.now,parseW
     do{
       const response=await get('/files',{q:`'${parent}' in parents and trashed = false and (mimeType = '${SHEET}' or mimeType = '${XLSX}'${includeFolders?" or mimeType = 'application/vnd.google-apps.folder'":''})`,fields:'nextPageToken,files(id,name,mimeType,modifiedTime)',pageSize:100,pageToken:page,orderBy:'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true'});
       const data=await response.json();result.push(...(data.files||[]));page=data.nextPageToken;
-      if(result.length>1000)throw new Error('Thư mục có quá nhiều bộ đề (tối đa 1000).');
+      if(result.length>5000)throw new Error('Thư mục có quá nhiều bộ đề (tối đa 5000).');
     }while(page);
     return result;
   }
@@ -54,7 +54,7 @@ export function driveClient({env=process.env,request=fetch,clock=Date.now,parseW
     for(const dir of root.filter(f=>f.mimeType==='application/vnd.google-apps.folder'&&categories.has(f.name))){
       for(const f of await list(dir.id))result.push({...f,category:dir.name});
     }
-    if(result.length>300)throw new Error('Tối đa 300 tệp ngân hàng.');
+    if(result.length>2000)throw new Error('Tối đa 2000 tệp ngân hàng.');
     return result;
   }
   async function importBank(id,baseAssets,entry=null,defer=false){
