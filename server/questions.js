@@ -128,12 +128,14 @@ export function normalizeAnswer(value) {
     .replaceAll('đ', 'd')
     .replaceAll('ω', 'ohm')
     .replace(/[₀-₉]/gu, digit => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(digit)))
+    .replace(/[²³¹]/gu, digit => ({'²':'2','³':'3','¹':'1'})[digit])
     .replace(/[−﹣－]/gu, '-')
     .replace(/(\d)\s*([.,/])\s*(?=\d)/gu, (_, digit, mark) => digit + (mark === ',' ? '.' : mark))
     .replace(/(^|[\s-])[.,](?=\d)/gu, (_, prefix) => prefix + '0.')
     .replace(/-\s+(?=\d)/gu, '-')
     .replace(/[^a-z0-9\s./-]/gu, '')
     .replace(/(?<!\d)[./]|[./](?!\d)|-(?!\d)/gu, '')
+    .replace(/^(-?\d+(?:\.\d+)?)(?=[a-z])/u, '$1 ')
     .replace(/\s+/gu, ' ')
     .trim();
 }
@@ -147,9 +149,30 @@ function sample(list, amount, random) {
   return copy.slice(0, amount);
 }
 
+// Chấp nhận thêm bản rút gọn chỉ còn con số: "726 cm²" -> "726", "Năm 1928" -> "1928".
+// Chỉ áp dụng khi đáp án là MỘT số kèm chữ/đơn vị (không có số thứ hai), nên không làm lẫn "5 tháng 9".
+function withNumberOnly(list) {
+  const extra = [];
+  for (const answer of list) {
+    const m = /^(?:(?:năm|thế kỷ|thế kỉ)\s+)?(-?\d+(?:[.,]\d+)?)\s*([^\d]{0,30})$/iu.exec(String(answer).trim());
+    if (m) extra.push(m[1]);
+    // Ngày tháng: "2 tháng 9" / "Ngày 2 tháng 9 năm 1945" -> "2/9", "02/09", "2-9", "2/9/1945"...
+    const d = /^(?:ngày\s+)?(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?$/iu.exec(String(answer).trim());
+    if (d) {
+      const pad = x => x.padStart(2, '0');
+      for (const sep of ['/', '-']) {
+        for (const [a, b] of [[d[1], d[2]], [pad(d[1]), pad(d[2])]]) {
+          extra.push(a + sep + b + (d[3] ? sep + d[3] : ''));
+        }
+      }
+    }
+  }
+  return [...new Set([...list, ...extra])];
+}
+
 function build(list, round, kind, duration) {
   return list.map(([text, accepted, points, media, milliseconds, kindOfMedia], i) => ({
-    text, accepted:accepted.map(normalizeAnswer), answer:accepted[0], media,
+    text, accepted:withNumberOnly(accepted).map(normalizeAnswer), answer:accepted[0], media,
     mediaType:kindOfMedia??mediaKind(media),
     videoMs:milliseconds??(mediaKind(media)==='video'?5500:0),
     round, kind, duration:typeof duration==='function'?duration(i,points):duration,
