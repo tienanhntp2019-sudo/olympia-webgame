@@ -36,8 +36,10 @@ function tone(name){
 const timeFormat = new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const safe = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const roomFromURL = new URLSearchParams(location.search).get('room')||'';
-let nameDraft='',codeDraft=roomFromURL.trim().toUpperCase().slice(0,4),answerDraft='';
 let passwordDraft='';
+// Tự đưa con trỏ vào ô đáp án (chỉ trên máy có chuột; điện thoại sẽ không bật bàn phím liên tục). Đặt false để tắt.
+const AUTO_FOCUS=matchMedia('(hover:hover) and (pointer:fine)').matches;
+let nameDraft='',codeDraft=roomFromURL.trim().toUpperCase().slice(0,4),answerDraft='';
 let playerCountDraft=4,roundModeDraft='all';
 const roundModes=[['all','Toàn bộ trận'],['warmup','Khởi động'],['puzzle','Vượt chướng ngại vật'],['speed','Tăng tốc'],['finish','Về đích'],['speed-video','Luyện tập · Tăng tốc MP4'],['finish-video','Luyện tập · Về đích MP4'],['finish-audio','Luyện tập · Về đích MP3']];
 const isPractice=mode=>['speed-video','finish-video','finish-audio'].includes(mode);
@@ -661,6 +663,10 @@ function render(){
     }else releaseQuestionMedia();
   }
   if(restoreFocus&&selection&&room?.canAnswer){const input=app.querySelector('#answer-text');if(input&&!input.disabled){input.focus({preventScroll:true});input.setSelectionRange(...selection);}}
+  if(AUTO_FOCUS&&room?.canAnswer&&!restoreFocus&&!document.activeElement?.matches?.('input,textarea,select')){
+    const input=app.querySelector('#answer-text');
+    if(input&&!input.disabled)input.focus({preventScroll:true});
+  }
   visibleQuestion=questionKey;
   if(!!room===chatBox.hidden)renderChat();
   updateClock();
@@ -736,6 +742,17 @@ app.addEventListener('click',event=>{
   if(target.dataset.action==='leave'){
     if(socket.connected)emit('leave',{},reply=>{if(reply?.ok)reset()});else reset();
   }
+});
+
+app.addEventListener('focusout',event=>{
+  if(!AUTO_FOCUS||event.target.id!=='answer-text')return;
+  setTimeout(()=>{
+    if(!room?.canAnswer)return;
+    const active=document.activeElement;
+    if(active&&active!==document.body&&active.matches('input,textarea,select,button,summary,a'))return;
+    const input=app.querySelector('#answer-text');
+    if(input&&!input.disabled)input.focus({preventScroll:true});
+  },0);
 });
 
 app.addEventListener('submit',event=>{
