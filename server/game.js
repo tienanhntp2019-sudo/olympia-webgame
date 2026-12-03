@@ -681,8 +681,11 @@ function puzzleView(room,self) {
       const image=puzzle.tiles?.[i]??(puzzle.picture?puzzle.picture+'-'+(i+1)+'.webp':null)??puzzle.board;
       const fullImage=!!puzzle.board&&image===puzzle.board;
       const clue=i===4?puzzle.center:puzzle.rows[i];
-      return {...piece,length:letterCount(clue.answer),fullImage,media:visible?expose(room,image,'image'):null};
-    })
+      const done=p.complete;
+return {...piece,
+  text:piece.text??(done?clue.answer:undefined),
+  status:done?'open':piece.status,
+  length:letterCount(clue.answer),fullImage,media:visible?expose(room,image,'image'):null};
   };
 }
 
