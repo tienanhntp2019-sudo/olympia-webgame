@@ -36,9 +36,6 @@ function tone(name){
 const timeFormat = new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const safe = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const roomFromURL = new URLSearchParams(location.search).get('room')||'';
-let passwordDraft='';
-// Tự đưa con trỏ vào ô đáp án (chỉ trên máy có chuột; điện thoại sẽ không bật bàn phím liên tục). Đặt false để tắt.
-const AUTO_FOCUS=matchMedia('(hover:hover) and (pointer:fine)').matches;
 let nameDraft='',codeDraft=roomFromURL.trim().toUpperCase().slice(0,4),answerDraft='';
 let playerCountDraft=4,roundModeDraft='all';
 const roundModes=[['all','Toàn bộ trận'],['warmup','Khởi động'],['puzzle','Vượt chướng ngại vật'],['speed','Tăng tốc'],['finish','Về đích'],['speed-video','Luyện tập · Tăng tốc MP4'],['finish-video','Luyện tập · Về đích MP4'],['finish-audio','Luyện tập · Về đích MP3']];
@@ -225,7 +222,6 @@ function home(){
       </div>
       <form id="entry-form">
         <label>Tên của bạn<input name="name" placeholder="Nhập tên hiển thị" value="${safe(nameDraft)}" maxlength="24" required autocomplete="nickname"></label>
-        ${joinTab?'':`<label>Mật khẩu admin<input name="password" type="password" value="${safe(passwordDraft)}" autocomplete="off" required></label>`}
         ${joinTab?`<label>Mã phòng<input name="code" placeholder="VD: K7QP" value="${safe(codeDraft)}" maxlength="4" minlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label>`:''}
         ${joinTab?'':`<label>Nguồn câu hỏi<select name="bankMode" ${isPractice(roundModeDraft)?'disabled':''}><option value="active" ${bankMode==='active'?'selected':''}>Đề đang kích hoạt / dự phòng</option><option value="test" ${bankMode==='test'?'selected':''}>Đề test v1.8 (MP4 + MP3)</option><option value="bank" ${bankMode==='bank'?'selected':''} ${bankReady()?'':'disabled'}>Random từ ngân hàng từng vòng</option><option value="pack" ${bankMode==='pack'?'selected':''} ${bankSources.packs.length?'':'disabled'}>Random nguyên bộ đề</option><option value="manual" ${bankMode==='manual'?'selected':''} ${bankSources.packs.length?'':'disabled'}>Chọn bộ đề cố định</option></select></label>${bankMode==='manual'?`<label>Bộ đề<select name="bankId" required><option value="">Chọn đề</option>${bankSources.packs.map(p=>`<option value="${safe(p.id)}" ${p.id===bankId?'selected':''}>${safe(p.name)}</option>`).join('')}</select></label>`:''}`} 
         ${joinTab?'':`<fieldset class="room-settings"><legend>Cài đặt trận</legend>${settingsFields(playerCountDraft,roundModeDraft)}</fieldset>`}
@@ -663,10 +659,6 @@ function render(){
     }else releaseQuestionMedia();
   }
   if(restoreFocus&&selection&&room?.canAnswer){const input=app.querySelector('#answer-text');if(input&&!input.disabled){input.focus({preventScroll:true});input.setSelectionRange(...selection);}}
-  if(AUTO_FOCUS&&room?.canAnswer&&!restoreFocus&&!document.activeElement?.matches?.('input,textarea,select')){
-    const input=app.querySelector('#answer-text');
-    if(input&&!input.disabled)input.focus({preventScroll:true});
-  }
   visibleQuestion=questionKey;
   if(!!room===chatBox.hidden)renderChat();
   updateClock();
@@ -707,7 +699,6 @@ setInterval(updateClock,90);
 app.addEventListener('input',event=>{
   const n=event.target.name;
   if(n==='name')nameDraft=event.target.value;
-  if(n==='password')passwordDraft=event.target.value;
   if(n==='bankMode'){bankChoiceMade=true;bankMode=event.target.value;render();}
   if(n==='bankId')bankId=event.target.value;
   if(event.target.closest('#settings-form')&&n==='roundMode'){const count=event.target.form.elements.playerCount;count.disabled=isPractice(event.target.value);if(count.disabled)count.value='1';}
@@ -744,17 +735,6 @@ app.addEventListener('click',event=>{
   }
 });
 
-app.addEventListener('focusout',event=>{
-  if(!AUTO_FOCUS||event.target.id!=='answer-text')return;
-  setTimeout(()=>{
-    if(!room?.canAnswer)return;
-    const active=document.activeElement;
-    if(active&&active!==document.body&&active.matches('input,textarea,select,button,summary,a'))return;
-    const input=app.querySelector('#answer-text');
-    if(input&&!input.disabled)input.focus({preventScroll:true});
-  },0);
-});
-
 app.addEventListener('submit',event=>{
   event.preventDefault();
   enableAudio();
@@ -772,7 +752,7 @@ app.addEventListener('submit',event=>{
     const name=nameDraft.trim();
     if(homeTab==='join'){join({name,code:codeDraft});return}
     connecting=true;
-    const sent=emit('create',{name,bankMode,bankId,playerCount:playerCountDraft,roundMode:roundModeDraft,password:passwordDraft},reply=>{
+    const sent=emit('create',{name,bankMode,bankId,playerCount:playerCountDraft,roundMode:roundModeDraft},reply=>{
       connecting=false;
       if(reply?.ok)enter(reply);else render();
     });
