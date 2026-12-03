@@ -288,11 +288,10 @@ function reply(socket,event,fn,limit=12) {
 
 io.on('connection',socket=>{
   socket.data.limits={};
-reply(socket,'create',({name,bankMode='active',bankId,playerCount=4,roundMode='all',password},now)=>{
+
+  reply(socket,'create',({name,bankMode='active',bankId,playerCount=4,roundMode='all',password},now)=>{
     const given=Buffer.from(typeof password==='string'?password:'');
     if(!adminPassword.length||given.length!==adminPassword.length||!timingSafeEqual(adminPassword,given))throw Error('Sai mật khẩu admin.');
-    if(!['active','bank','pack','manual','test'].includes(bankMode))throw Error('Chế độ đề không hợp lệ.');
-  reply(socket,'create',({name,bankMode='active',bankId,playerCount=4,roundMode='all'},now)=>{
     if(!['active','bank','pack','manual','test'].includes(bankMode))throw Error('Chế độ đề không hợp lệ.');
     if(!Object.hasOwn(practiceRounds,roundMode)&&['pack','manual'].includes(bankMode)&&!drive.configured&&!catalog.status().packs.length)throw Error('Ngân hàng đề chưa sẵn sàng.');
     if(!Object.hasOwn(practiceRounds,roundMode)&&bankMode==='manual'&&!catalog.status().packs.some(p=>p.id===bankId))throw Error('Bộ đề chưa sẵn sàng.');
