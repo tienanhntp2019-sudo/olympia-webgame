@@ -675,7 +675,7 @@ function puzzleView(room,self) {
       room.question?.kind==='puzzle-center'?4:null,
     chooser:room.phase==='row-choice'?room.owner:null,
     available:room.phase==='row-choice'?availableRows(room):[],
-    pieces:Array.from({length:5},(_,i)=>{
+       pieces:Array.from({length:5},(_,i)=>{
       const piece=p.pieces[i]??{status:'hidden'};
       const visible=piece.status==='open'||p.complete;
       const image=puzzle.tiles?.[i]??(puzzle.picture?puzzle.picture+'-'+(i+1)+'.webp':null)??puzzle.board;
@@ -686,7 +686,8 @@ function puzzleView(room,self) {
         text:piece.text??(done?clue.answer:undefined),
         status:done?'open':piece.status,
         length:letterCount(clue.answer),fullImage,media:visible?expose(room,image,'image'):null};
-        };
+    })
+  };
 }
 
 export function view(room,self,now) {
