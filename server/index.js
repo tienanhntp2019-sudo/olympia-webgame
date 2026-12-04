@@ -5,7 +5,7 @@ import { driveClient } from './drive.js';
 import { createCatalog } from './catalog.js';
 import { localBank } from './local-bank.js';
 import { mediaMime } from './media-types.js';
-import { useQuestionBank, makeMediaTestDeck } from './questions.js';
+import { useQuestionBank, makeDeck, makeMediaTestDeck } from './questions.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { Server } from 'socket.io';
 import { answer, buzz, choosePackage, chooseRow, chooseStar, code, expire, expiryAt, hostNext, mediaEnded, mediaFor, newRoom, player, roomCodes, roomSettings, practiceRounds, configureRoom, setReady, start, view } from './game.js';
@@ -44,6 +44,60 @@ let activeAssets=assets,activeSource={type:'sample',name:'Đề mẫu tích hợ
 let importing=false, preparing=0;
 const countBank=bank=>bank.warmup.length+bank.speed.length+bank.finish.length+6*bank.puzzles.length+(bank.tie?.length??0);
 function activate(bundle){useQuestionBank(bundle.bank);activeAssets=bundle.assets;activeSource=bundle.source;}
+
+function mp4DurationMs(buf){
+  if(!Buffer.isBuffer(buf)||buf.length<32)return 0;
+  const findBox=(start,end,target)=>{
+    let pos=start;
+    while(pos+8<=end){
+      let size=buf.readUInt32BE(pos);
+      const type=buf.toString('ascii',pos+4,pos+8);
+      let header=8;
+      if(size===1){
+        if(pos+16>end)break;
+        size=Number(buf.readBigUInt64BE(pos+8));
+        header=16;
+      }else if(size===0){
+        size=end-pos;
+      }
+      if(!Number.isFinite(size)||size<header||pos+size>end)break;
+      if(type===target)return {payload:pos+header,end:pos+size};
+      pos+=size;
+    }
+    return null;
+  };
+  const moov=findBox(0,buf.length,'moov');
+  if(!moov)return 0;
+  const mvhd=findBox(moov.payload,moov.end,'mvhd');
+  if(!mvhd||mvhd.payload+20>mvhd.end)return 0;
+  const version=buf[mvhd.payload];
+  let timescale=0,duration=0;
+  if(version===0&&mvhd.payload+20<=mvhd.end){
+    timescale=buf.readUInt32BE(mvhd.payload+12);
+    duration=buf.readUInt32BE(mvhd.payload+16);
+  }else if(version===1&&mvhd.payload+32<=mvhd.end){
+    timescale=buf.readUInt32BE(mvhd.payload+20);
+    duration=Number(buf.readBigUInt64BE(mvhd.payload+24));
+  }
+  if(!timescale||!Number.isFinite(duration)||duration<=0)return 0;
+  return Math.round((duration/timescale)*1000);
+}
+
+async function resolveSpeedVideoDurations(deck,mediaAssets){
+  for(const q of deck?.speed??[]){
+    if(q.mediaType!=='video'||!q.media)continue;
+    let buf=mediaAssets?.get(q.media)?.body;
+    if(!buf&&q.media.startsWith('https://')){
+      try{
+        const res=await fetch(q.media,{signal:AbortSignal.timeout(15000)});
+        if(res.ok)buf=Buffer.from(await res.arrayBuffer());
+      }catch{}
+    }
+    const ms=mp4DurationMs(buf);
+    if(ms>=1000&&ms<=600000)q.videoMs=ms;
+  }
+}
+
 const configWorkbook=await readFile(new URL('./custom-bank.xlsx',import.meta.url)).catch(err=>{
   if(err.code==='ENOENT')return null;
   throw err;
@@ -362,9 +416,13 @@ io.on('connection',socket=>{
     if(!['waiting','finished'].includes(room.phase)||room.bankLoading)throw Error('Trận đang bắt đầu hoặc đang diễn ra.');
     if(room.players.filter(p=>p.socketID).length!==room.settings.playerCount)throw Error(`Cần đủ ${room.settings.playerCount} người.`);
     if(room.bankMode==='test'||Object.hasOwn(practiceRounds,room.settings.roundMode)){
-      start(room,now,makeMediaTestDeck(randomInt,room.settings));room.mediaAssets=assets;room.mediaBytes=0;room.bankName='Đề test media v1.8';
+      const deck=makeMediaTestDeck(randomInt,room.settings);
+      await resolveSpeedVideoDurations(deck,assets);
+      start(room,Date.now(),deck);room.mediaAssets=assets;room.mediaBytes=0;room.bankName='Đề test media v1.8';
     }else if(room.bankMode==='active'){
-      start(room,now);room.mediaAssets=activeAssets;room.mediaBytes=0;room.bankName=activeSource.name;
+      const deck=makeDeck(randomInt,undefined,room.settings);
+      await resolveSpeedVideoDurations(deck,activeAssets);
+      start(room,Date.now(),deck);room.mediaAssets=activeAssets;room.mediaBytes=0;room.bankName=activeSource.name;
     }else{
       if(preparing>=2)throw Error('Máy chủ đang chuẩn bị đề cho phòng khác; thử lại sau.');
       preparing++;room.bankLoading=true;publish(room);
@@ -373,6 +431,7 @@ io.on('connection',socket=>{
         if(rooms.get(room.code)!==room||room.owner!==p.id)throw Error('Phòng đã thay đổi.');
         const allocated=[...rooms.values()].filter(r=>r!==room).reduce((n,r)=>n+(r.mediaBytes||0),0);
         if(allocated+prepared.bytes>128*1024*1024)throw Error('Máy chủ đang tải nhiều media; hãy thử lại sau.');
+        await resolveSpeedVideoDurations(prepared.deck,prepared.assets);
         start(room,Date.now(),prepared.deck);room.mediaAssets=prepared.assets;room.mediaBytes=prepared.bytes;room.bankName=prepared.name;room.lastPackId=prepared.packId;
       }finally{preparing--;room.bankLoading=false;if(rooms.has(room.code))publish(room);}
     }
