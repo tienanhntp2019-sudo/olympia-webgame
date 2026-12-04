@@ -115,7 +115,17 @@ const puzzles = [
 
 export const roundTitles = ['Khởi động','Vượt chướng ngại vật','Tăng tốc','Về đích'];
 
-export function normalizeAnswer(value) {
+// ====================== CHUẨN HÓA & CHẤM ĐÁP ÁN ======================
+// Vòng được chấm "dễ tính" đầy đủ: 0 = Khởi động, 3 = Về đích (danh sách không cần thứ tự,
+// ngày tháng, phân số, "năm 1928" = "1928"...). Các vòng còn lại (VCNV, Tăng tốc, câu phụ)
+// chấm nghiêm: đúng đủ nội dung, bỏ qua hoa/thường, dấu và khoảng trắng.
+// MỌI vòng đều có hai quy tắc: số kèm đơn vị chỉ cần đúng số (726 cm² = 726), và danh sách
+// ký tự đơn (A, B, C, D) gõ liền hoặc đảo thứ tự đều được.
+// Muốn đổi vòng nào dễ tính đầy đủ chỉ cần sửa danh sách này.
+const LOOSE_ROUNDS = [0, 3];
+const SEP = '\u001f';
+
+function normalizeText(value) {
   // Preserve answers made entirely of arithmetic operators.
   const trimmed=value.trim();
   if(/^[+*×xX÷/:=−–-][+*×xX÷/:=−–,;\s-]*$/u.test(trimmed) && /[+*×÷/:=−–-]/u.test(trimmed)){
@@ -139,6 +149,123 @@ export function normalizeAnswer(value) {
     .trim();
 }
 
+
+const isOperatorOnly = text => /^[+*×xX÷/:=−–-][+*×xX÷/:=−–,;\s-]*$/u.test(text) && /[+*×÷/:=−–-]/u.test(text);
+// Tách danh sách: dấu phẩy (trừ số thập phân như 3,14), chấm phẩy, &, và các từ "và", "and".
+const LIST_SPLIT = /\s*[;&]\s*|\s+(?:và|and)\s+|,(?!\d)|(?<!\d),/giu;
+function partsOf(raw) {
+  const text = String(raw ?? '');
+  return isOperatorOnly(text.trim()) ? [text] : text.split(LIST_SPLIT);
+}
+
+// Dạng chuẩn của một chuỗi: các phần đã chuẩn hóa, nối bằng ký tự phân tách (giữ thứ tự).
+export function normalizeAnswer(value) {
+  return partsOf(value).map(normalizeText).filter(Boolean).join(SEP);
+}
+
+// Các "khóa" dùng cho chấm dễ tính: chữ, số (bỏ đơn vị), phân số, ngày tháng.
+function looseKeys(p, full) {
+  const keys = new Set();
+  const flat = p.replace(/ /g, '');
+  if (flat) keys.add('t:' + flat);
+  const number = x => Number.isFinite(x) ? 'n:' + String(+x.toFixed(6)) : null;
+  const date = (d, m, y) => (d >= 1 && d <= 31 && m >= 1 && m <= 12) ? 'd:' + d + '/' + m + (y ? '/' + y : '') : null;
+  let s = p, m;
+  if (full && (m = /^(?:nam|the ky)\s+(.+)$/.exec(s))) { s = m[1]; keys.add('t:' + s.replace(/ /g, '')); }
+  if (full && (m = /^(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?$/.exec(s))) {
+    const k = date(+m[1], +m[2], m[3]); if (k) keys.add(k);
+    return keys;
+  }
+  if (full && (m = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/.exec(s))) {
+    const k = date(+m[1], +m[2], m[3]); if (k) keys.add(k);
+  }
+  if (full && (m = /^(-?\d+)\/(\d+)$/.exec(s)) && +m[2] !== 0) { const k = number(+m[1] / +m[2]); if (k) keys.add(k); return keys; }
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) {   // 1.000 = một nghìn (dấu chấm ngăn hàng nghìn)
+    keys.add(number(Number(s.replace(/\./g, ''))));
+    if (/^\d{1,3}\.\d{3}$/.test(s) && !/\.000$/.test(s)) keys.add(number(Number(s)));   // 3.141 cũng có thể là số thập phân
+    return keys;
+  }
+  if ((m = /^(-?\d+(?:\.\d+)?)(?:\s*([a-z]+\d{0,2}(?:\s[a-z]+\d{0,2}){0,3}))?$/.exec(s))) { const k = number(Number(m[1])); if (k) keys.add(k); }
+  return keys;
+}
+
+function compileVariant(parts, full) {
+  const compiled = parts.map(alts => alts.map(raw => {
+    const n = normalizeText(raw);
+    return { flat: n.replace(/ /g, ''), keys: looseKeys(n, full) };
+  }).filter(a => a.flat));
+  if (!compiled.length || compiled.some(p => !p.length)) return null;
+  let flats = [''];
+  for (const alts of compiled) {
+    const next = [];
+    for (const f of flats) for (const a of alts) if (next.length < 256) next.push(f + a.flat);
+    flats = next;
+  }
+  return { parts: compiled, flats: new Set(flats) };
+}
+
+// Ghép từng phần đáp án với từng phần người chơi gõ (không cần đúng thứ tự, không thừa, không thiếu).
+function matchParts(compiled, typed, full) {
+  if (compiled.length !== typed.length) return false;
+  const typedKeys = typed.map(t => looseKeys(t, full));
+  const used = new Array(typed.length).fill(false);
+  const go = i => {
+    if (i === compiled.length) return true;
+    for (let j = 0; j < typed.length; j++) {
+      if (used[j] || !compiled[i].some(a => [...a.keys].some(k => typedKeys[j].has(k)))) continue;
+      used[j] = true;
+      if (go(i + 1)) return true;
+      used[j] = false;
+    }
+    return false;
+  };
+  return go(0);
+}
+
+function makeAccepted(options, round) {
+  const list = (Array.isArray(options) ? options : [options]).map(x => String(x));
+  const accepted = list.map(normalizeAnswer);
+  const loose = LOOSE_ROUNDS.includes(round);
+  const variants = [];
+  // Cú pháp danh sách: `\` ngăn các PHẦN của đáp án, `|` ngăn các cách viết thay thế trong một phần.
+  const structured = list.some(x => x.includes('\\'));
+  if (structured) {
+    const v = compileVariant(list.join('|').split('\\').map(part => part.split('|').map(x => x.trim()).filter(Boolean)), loose);
+    if (v) variants.push(v);
+  } else {
+    for (const option of list) {
+      const v = compileVariant(partsOf(option).map(part => [part]), loose);
+      if (v) variants.push(v);
+    }
+  }
+  Object.defineProperty(accepted, 'includes', {
+    value(value) {
+      if (!value) return false;
+      const typed = value.split(SEP);
+      const typedFlat = typed.join('').replace(/ /g, '');
+      const chars = [...typedFlat.replace(/[^a-z0-9]/g, '')];
+      for (const v of variants) {
+        if (v.flats.has(typedFlat)) return true;
+        // Danh sách ký tự đơn (A, B, C, D): gõ liền, cách nhau hoặc đảo thứ tự đều được (mọi vòng).
+        if (v.parts.length > 1 && v.parts.every(p => p.some(a => a.flat.length === 1))
+            && (matchParts(v.parts, typed, loose) || matchParts(v.parts, chars, loose))) return true;
+        // Số kèm đơn vị: chỉ cần đúng số, bỏ qua đơn vị (mọi vòng).
+        if (v.parts.length === 1 && typed.length === 1 && matchParts(v.parts, typed, loose)) return true;
+        // Chỉ Khởi động và Về đích: danh sách nhiều phần không cần đúng thứ tự, ngày tháng, phân số...
+        if (loose && matchParts(v.parts, typed, true)) return true;
+      }
+      return false;
+    }
+  });
+  return accepted;
+}
+
+function displayAnswer(options) {
+  const list = (Array.isArray(options) ? options : [options]).map(x => String(x));
+  if (!list.some(x => x.includes('\\'))) return list[0];
+  return list.join('|').split('\\').map(part => part.split('|')[0].trim()).join(', ');
+}
+
 function sample(list, amount, random) {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -148,31 +275,9 @@ function sample(list, amount, random) {
   return copy.slice(0, amount);
 }
 
-// Chỉ áp dụng cho Khởi động (vòng 0) và Về đích (vòng 3).
-// Chấp nhận thêm bản rút gọn chỉ còn con số: "726 cm²" -> "726", "Năm 1928" -> "1928".
-// Chỉ áp dụng khi đáp án là MỘT số kèm chữ/đơn vị (không có số thứ hai), nên không làm lẫn "5 tháng 9".
-function withNumberOnly(list) {
-  const extra = [];
-  for (const answer of list) {
-    const m = /^(?:(?:năm|thế kỷ|thế kỉ)\s+)?(-?\d+(?:[.,]\d+)?)\s*([^\d]{0,30})$/iu.exec(String(answer).trim());
-    if (m) { extra.push(m[1]); if (m[2].trim()) extra.push(m[1] + m[2].trim()); }
-    // Ngày tháng: "2 tháng 9" / "Ngày 2 tháng 9 năm 1945" -> "2/9", "02/09", "2-9", "2/9/1945"...
-    const d = /^(?:ngày\s+)?(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?$/iu.exec(String(answer).trim());
-    if (d) {
-      const pad = x => x.padStart(2, '0');
-      for (const sep of ['/', '-']) {
-        for (const [a, b] of [[d[1], d[2]], [pad(d[1]), pad(d[2])]]) {
-          extra.push(a + sep + b + (d[3] ? sep + d[3] : ''));
-        }
-      }
-    }
-  }
-  return [...new Set([...list, ...extra])];
-}
-
 function build(list, round, kind, duration) {
   return list.map(([text, accepted, points, media, milliseconds, kindOfMedia], i) => ({
-    text, accepted:(round===0||round===3?withNumberOnly(accepted):accepted).map(normalizeAnswer), answer:accepted[0], media,
+    text, accepted:makeAccepted(accepted,round), answer:displayAnswer(accepted), media,
     mediaType:kindOfMedia??mediaKind(media),
     videoMs:milliseconds??(mediaKind(media)==='video'?5500:0),
     round, kind, duration:typeof duration==='function'?duration(i,points):duration,
