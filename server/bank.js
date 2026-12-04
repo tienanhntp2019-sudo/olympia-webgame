@@ -1,4 +1,4 @@
-import { normalizeAnswer } from './questions.js';
+import { normalizeAnswer, splitAnswerOptions } from './questions.js';
 import { mediaKind, mediaMime } from './media-types.js';
 
 export const headings=['nhom','cau_hoi','dap_an','diem','media','giay_video','manh_ghep'];
@@ -33,8 +33,6 @@ export async function parseRows(rows,assets,resolveMedia=async value=>value,cate
   const legacyMarker=category==='BoDe'&&toText(rows[1]?.[0])==='bo_de_co_dinh';
   const rowCounts={};
   for(const row of rows.slice(1))if(toText(row[0]))rowCounts[toText(row[0])]=(rowCounts[toText(row[0])]??0)+1;
-  // Standard template: header in row 1, first question in row 2.
-  // Older marker-based workbooks are still accepted for backwards compatibility.
   const fixed=category==='BoDe'&&(legacyMarker||(rowCounts.khoi_dong===36&&rowCounts.tang_toc===4&&rowCounts.ve_dich===12));
   const groups=Object.fromEntries([...Object.keys(limits),"cau_hoi_phu"].map(k=>[k,[]]));
   const categories={KhoiDong:["khoi_dong"],VCNV:["vcnv_hang","vcnv_trung_tam","vcnv_tu_khoa"],TangToc:["tang_toc"],VeDich:["ve_dich"],CauHoiPhu:["cau_hoi_phu"]};
@@ -43,7 +41,7 @@ export async function parseRows(rows,assets,resolveMedia=async value=>value,cate
     if(cells.every(value=>!toText(value)))continue;
     try{
       const [group,question,answer,points,media,duration,tile]=cells;
-      const kind=toText(group),text=toText(question),options=toText(answer).split('|').map(x=>x.trim()).filter(Boolean);
+      const kind=toText(group),text=toText(question),options=splitAnswerOptions(toText(answer));
       if(!Object.hasOwn(groups,kind)||(categories[category]&&!categories[category].includes(kind))||!text||text.length>2500||(!options.length&&(!fixed||kind==='vcnv_tu_khoa'))||options.length>16||options.some(x=>x.length>180||!normalizeAnswer(x))){
         throw new Error('Sai nhóm, nội dung hoặc đáp án.');
       }
@@ -55,11 +53,13 @@ export async function parseRows(rows,assets,resolveMedia=async value=>value,cate
       if(kind==='cau_hoi_phu'&&(source||piece))throw new Error('Câu phụ chỉ hỗ trợ chữ.');
       if(kind==='vcnv_tu_khoa'&&source&&sourceKind!=='image')throw new Error('Ảnh tổng thể VCNV phải là ảnh.');
       const timed=sourceKind==='audio'||sourceKind==='video', seconds=Number(duration||0);
-      if(timed&&(!Number.isFinite(seconds)||seconds<1||seconds>120)){
+      const autoSpeedVideo=kind==='tang_toc'&&sourceKind==='video';
+      if(timed&&!autoSpeedVideo&&(!Number.isFinite(seconds)||seconds<1||seconds>120)){
         throw new Error('Điền thời lượng thực của audio hoặc video, từ 1 đến 120 giây.');
       }
+      const videoMs=timed?(Number.isFinite(seconds)&&seconds>=1&&seconds<=120?Math.round(seconds*1000):30000):0;
       groups[kind].push({
-        q:[text,options,kind==='ve_dich'?weight:10,source||undefined,timed?Math.round(seconds*1000):0,sourceKind||undefined],
+        q:[text,options,kind==='ve_dich'?weight:10,source||undefined,videoMs,sourceKind||undefined],
         tile:piece||null
       });
     }catch(err){throw new Error(`Dòng ${i+1}. ${err.message}`)}
