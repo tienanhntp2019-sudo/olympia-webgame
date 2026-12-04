@@ -166,3 +166,266 @@ function isSlashSeparator(text, i) {
   const nextChar = text[i + 1] ?? '';
   if (/\s/u.test(prevChar) || /\s/u.test(nextChar)) return true;
   if (/\d/u.test(prevChar) && /\d/u.test(nextChar)) return false;
+  if (/\d\s*[a-zA-Zµ°%²³]+$/u.test(before) && /^[a-zA-Z0-9²³]+(?:\b|$)/u.test(after)) return false;
+  return true;
+}
+
+export function splitAnswerOptions(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return [];
+  const out = [];
+  let depth = 0, start = 0;
+  const pushSegment = seg => {
+    const trimmed = seg.trim();
+    if (!trimmed) return;
+    if (isOperatorOnly(trimmed)) { out.push(trimmed); return; }
+    let d = 0, s = 0;
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      if (ch === '(') d++;
+      else if (ch === ')' && d > 0) d--;
+      else if (ch === '/' && d === 0 && isSlashSeparator(trimmed, i)) {
+        const part = trimmed.slice(s, i).trim();
+        if (part) out.push(part);
+        s = i + 1;
+      }
+    }
+    const last = trimmed.slice(s).trim();
+    if (last) out.push(last);
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '(') depth++;
+    else if (ch === ')' && depth > 0) depth--;
+    else if (ch === '|' && depth === 0) {
+      pushSegment(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  pushSegment(text.slice(start));
+  return out;
+}
+
+function expandParentheses(alts) {
+  const result = [];
+  const seen = new Set();
+  for (const raw of alts) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) continue;
+    const stripped = stripParentheses(trimmed);
+    if (stripped && !seen.has(stripped)) { seen.add(stripped); result.push(stripped); }
+    if (!seen.has(trimmed)) { seen.add(trimmed); result.push(trimmed); }
+  }
+  return result;
+}
+
+export function normalizeAnswer(value) {
+  return partsOf(value).map(normalizeText).filter(Boolean).join(SEP);
+}
+
+function looseKeys(p, full) {
+  const keys = new Set();
+  const flat = p.replace(/ /g, '');
+  if (flat) keys.add('t:' + flat);
+  const number = x => Number.isFinite(x) ? 'n:' + String(+x.toFixed(6)) : null;
+  const date = (d, m, y) => (d >= 1 && d <= 31 && m >= 1 && m <= 12) ? 'd:' + d + '/' + m + (y ? '/' + y : '') : null;
+  let s = p, m;
+  if (full && (m = /^(?:nam|the ky)\s+(.+)$/.exec(s))) { s = m[1]; keys.add('t:' + s.replace(/ /g, '')); }
+  if (full && (m = /^(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?$/.exec(s))) {
+    const k = date(+m[1], +m[2], m[3]); if (k) keys.add(k);
+    return keys;
+  }
+  if (full && (m = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/.exec(s))) {
+    const k = date(+m[1], +m[2], m[3]); if (k) keys.add(k);
+  }
+  if (full && (m = /^(-?\d+)\/(\d+)$/.exec(s)) && +m[2] !== 0) { const k = number(+m[1] / +m[2]); if (k) keys.add(k); return keys; }
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+    keys.add(number(Number(s.replace(/\./g, ''))));
+    if (/^\d{1,3}\.\d{3}$/.test(s) && !/\.000$/.test(s)) keys.add(number(Number(s)));
+    return keys;
+  }
+  if ((m = /^(-?\d+(?:\.\d+)?)(?:\s*([a-z]+\d{0,2}(?:\s[a-z]+\d{0,2}){0,3}))?$/.exec(s))) { const k = number(Number(m[1])); if (k) keys.add(k); }
+  return keys;
+}
+
+function compileVariant(parts, full) {
+  const compiled = parts.map(alts => alts.map(raw => {
+    const n = normalizeText(raw);
+    return { flat: n.replace(/ /g, ''), keys: looseKeys(n, full) };
+  }).filter(a => a.flat));
+  if (!compiled.length || compiled.some(p => !p.length)) return null;
+  let flats = [''];
+  for (const alts of compiled) {
+    const next = [];
+    for (const f of flats) for (const a of alts) if (next.length < 256) next.push(f + a.flat);
+    flats = next;
+  }
+  return { parts: compiled, flats: new Set(flats) };
+}
+
+function matchParts(compiled, typed, full) {
+  if (compiled.length !== typed.length) return false;
+  const typedKeys = typed.map(t => looseKeys(t, full));
+  const used = new Array(typed.length).fill(false);
+  const go = i => {
+    if (i === compiled.length) return true;
+    for (let j = 0; j < typed.length; j++) {
+      if (used[j] || !compiled[i].some(a => [...a.keys].some(k => typedKeys[j].has(k)))) continue;
+      used[j] = true;
+      if (go(i + 1)) return true;
+      used[j] = false;
+    }
+    return false;
+  };
+  return go(0);
+}
+
+function makeAccepted(options, round) {
+  const list = (Array.isArray(options) ? options : [options]).map(x => String(x));
+  const loose = LOOSE_ROUNDS.includes(round);
+  const variants = [];
+  const structured = list.some(x => x.includes('\\'));
+  let accepted;
+  if (structured) {
+    const parts = list.join('|').split('\\').map(part => expandParentheses(splitAnswerOptions(part)));
+    accepted = list.map(normalizeAnswer);
+    const v = compileVariant(parts, loose);
+    if (v) variants.push(v);
+  } else {
+    const expanded = expandParentheses(list.flatMap(splitAnswerOptions));
+    accepted = expanded.map(normalizeAnswer).filter(Boolean);
+    for (const option of expanded) {
+      const v = compileVariant(partsOf(option).map(part => [part]), loose);
+      if (v) variants.push(v);
+    }
+  }
+  Object.defineProperty(accepted, 'includes', {
+    value(value) {
+      if (!value) return false;
+      const typed = value.split(SEP);
+      const typedFlat = typed.join('').replace(/ /g, '');
+      const chars = [...typedFlat.replace(/[^a-z0-9]/g, '')];
+      for (const v of variants) {
+        if (v.flats.has(typedFlat)) return true;
+        if (v.parts.length > 1 && v.parts.every(p => p.some(a => a.flat.length === 1))
+            && (matchParts(v.parts, typed, loose) || matchParts(v.parts, chars, loose))) return true;
+        if (v.parts.length === 1 && typed.length === 1 && matchParts(v.parts, typed, loose)) return true;
+        if (loose && matchParts(v.parts, typed, true)) return true;
+      }
+      return false;
+    }
+  });
+  return accepted;
+}
+
+function displayAnswer(options) {
+  const list = (Array.isArray(options) ? options : [options]).map(x => String(x));
+  if (!list.some(x => x.includes('\\'))) return list[0];
+  return list.join('|').split('\\').map(part => part.split('|')[0].trim()).join(', ');
+}
+
+function sample(list, amount, random) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, amount);
+}
+
+function build(list, round, kind, duration) {
+  return list.map(([text, accepted, points, media, milliseconds, kindOfMedia], i) => ({
+    text, accepted:makeAccepted(accepted,round), answer:displayAnswer(accepted), media,
+    mediaType:kindOfMedia??mediaKind(media),
+    videoMs:milliseconds??(mediaKind(media)==='video'?5500:0),
+    round, kind, duration:typeof duration==='function'?duration(i,points):duration,
+    roundIndex:i+1, roundTotal:list.length, points:points||10
+  }));
+}
+
+const sampleBank={warmup,speed,finish,puzzles};
+let importedBank=null;
+export function useQuestionBank(bank){importedBank=bank}
+
+export function workbookRows(){
+  const headers=['nhom','cau_hoi','dap_an','diem','media','giay_video','manh_ghep'];
+  const row=(group,[text,answers,points,media,milliseconds],tile='')=>[
+    group,text,answers.join(' | '),points||'',media||'',media?.endsWith('.mp4')?(milliseconds??5500)/1000:'',tile
+  ];
+  const puzzle=puzzles[0];
+  return [
+    headers,...warmup.map(q=>row('khoi_dong',q)),
+    ...puzzle.rows.map((q,i)=>row('vcnv_hang',q,'rainbow-'+(i+1)+'.webp')),
+    row('vcnv_trung_tam',puzzle.center,'rainbow-5.webp'),
+    row('vcnv_tu_khoa',['Từ khóa của chướng ngại vật là gì?',puzzle.keyword]),
+    ...speed.map(q=>row('tang_toc',q)),...finish.map(q=>row('ve_dich',q))
+  ];
+}
+
+function pickSpeed(list,random){
+  const staticQuestions=list.filter(q=>!q[4]);
+  const timedQuestions=list.filter(q=>q[4]);
+  if(staticQuestions.length>=3&&timedQuestions.length){
+    return [...sample(staticQuestions,3,random),...sample(timedQuestions,1,random)];
+  }
+  return sample(list,4,random).sort((a,b)=>Boolean(a[4])-Boolean(b[4]));
+}
+
+export function makeDeck(random,source,{playerCount=4,rounds=[0,1,2,3],fallbackBank}={}) {
+  const bank=source??importedBank??sampleBank;
+  const puzzle=rounds.includes(1)&&bank.puzzles.length?bank.puzzles[random(bank.puzzles.length)]:null;
+  const personalCount=6*playerCount;
+  const warm=rounds.includes(0)?(bank.fixed?bank.warmup:sample(bank.warmup,personalCount+12,random)):[];
+  const speedSet=rounds.includes(2)?(bank.fixed?bank.speed:pickSpeed(bank.speed,random)):[];
+  const reserved=new Set([...warm,...speedSet,...(puzzle?[...puzzle.rows,puzzle.center]:[])].map(q=>normalizeAnswer(q[0])));
+  const finishPool=Object.fromEntries([20,30].map(points=>{
+    if(!rounds.includes(3))return [points,[]];
+    const primary=bank.fixed?bank.finish:sample(bank.finish,bank.finish.length,random);
+    const supplements=bank.fixed?[...sample((fallbackBank?.finish??[]).filter(q=>!q[4]),(fallbackBank?.finish??[]).length,random),...sample(finish,finish.length,random)]:[];
+    const rows=[];
+    for(const q of [...primary,...supplements]){
+      if(q[2]!==points||!q[1]?.some(a=>normalizeAnswer(a)))continue;
+      const key=normalizeAnswer(q[0]);
+      if(reserved.has(key))continue;
+      reserved.add(key);rows.push(q);
+      if(rows.length===3*playerCount)break;
+    }
+    return [points,build(rows,3,'finish',points===20?15000:20000)];
+  }));
+  return {
+    tie:build(sample(bank.tie??[],(bank.tie??[]).length,random),4,'tie',15000),
+    personal:build(warm.slice(0,personalCount),0,'personal',10000),
+    shared:build(bank.fixed?warm.slice(24,36):warm.slice(personalCount),0,'shared',10000),
+    puzzle:puzzle?{
+      rows:build(puzzle.rows,1,'puzzle-row',15000),
+      center:build([puzzle.center],1,'puzzle-center',15000)[0],
+      keyword:build([['Từ khóa của chướng ngại vật là gì?',puzzle.keyword]],1,'keyword',15000)[0],
+      picture:puzzle.picture, tiles:puzzle.tiles, board:puzzle.board
+    }:null,
+    speed:build(speedSet,2,'speed',i=>i<2?20000:30000),
+    fixed:!!bank.fixed,
+    finish:finishPool
+  };
+}
+
+export function tieQuestion(index, random) {
+  const a=14+index+random(21), b=11+random(12), c=6+random(9);
+  return build([[`Tính ${a} × ${b} + ${c}.`,[String(a*b+c)]]],4,'tie',15000)[0];
+}
+
+const testFinish=Array.from({length:12},(_,i)=>{
+  const points=i<6?20:30, slot=i%6, video=slot%2===0, n=(points===20?0:3)+Math.floor(slot/2)+2;
+  return [video?`Trong video, có bao nhiêu hình tròn màu vàng? (Mẫu ${String.fromCharCode(65+i)})`:`Đếm số tiếng bíp trong đoạn âm thanh. (Mẫu ${String.fromCharCode(65+i)})`,[String(n),['hai','ba','bốn','năm','sáu','bảy'][n-2],`${n} ${video?'hình':'tiếng'}`],points,`test-${video?'video':'audio'}-${n}.${video?'mp4':'mp3'}`,video?6000:6034,video?'video':'audio'];
+});
+export const mediaTestBank={fixed:true,warmup:warmup.slice(0,36),puzzles:[{...puzzles[0],picture:undefined,tiles:[null,null,null,null,null],board:'test-puzzle-board.webp'}],speed:[...speed.slice(0,3),speed[6]],finish:testFinish};
+export function makeMediaTestDeck(random,settings){
+  const mode=settings.roundMode;
+  const bank={...mediaTestBank};
+  if(mode==='speed-video')bank.speed=[...speed.filter(q=>mediaKind(q[3])==='video').slice(0,1)];
+  if(mode==='finish-video'||mode==='finish-audio')bank.finish=testFinish.filter(q=>q[5]===mode.slice(7));
+  return makeDeck(random,bank,settings);
+}
+export function mediaTestWorkbookRows(){
+  const rows=workbookRows();
+  return [rows[0],...rows.slice(1).filter(r=>r[0]==='khoi_dong').slice(0,36),...rows.slice(1).filter(r=>r[0].startsWith('vcnv_')).map(r=>r[0]==='vcnv_tu_khoa'?[...r.slice(0,4),'test-puzzle-board.webp','','']:[...r.slice(0,6),'']),...mediaTestBank.speed.map(([q,a,p,m,ms])=>['tang_toc',q,a.join(' | '),'',m||'',ms?ms/1000:'','']),...testFinish.map(([q,a,p,m,ms])=>['ve_dich',q,a.join(' | '),p,m,ms/1000,''])];
+}
